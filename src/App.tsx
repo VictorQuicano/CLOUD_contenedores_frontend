@@ -1,563 +1,351 @@
-import React, { useState, useEffect } from "react";
-import { User, Lock, Mail, LogOut } from "lucide-react";
+import { useState } from "react";
+import {
+  Music,
+  Calendar,
+  ListMusic,
+  Play,
+  ArrowLeft,
+  Shuffle,
+} from "lucide-react";
 
-// TypeScript interfaces
-interface User {
-  id?: number;
-  username: string;
-  email: string;
-  first_name?: string;
-  last_name?: string;
+interface Cancion {
+  id: number;
+  artist: string;
+  song: string;
+  album_name: string;
+  timestamp: string;
 }
 
-interface LoginRequest {
-  username: string;
-  password: string;
+interface UserStats {
+  user_id: string;
+  ultimas_5_canciones: Cancion[];
+  total_canciones_escuchadas: number;
+  dia_mas_escuchado: string | null;
 }
 
-interface RegisterRequest {
-  username: string;
-  email: string;
-  password1: string;
-  password2: string;
-  first_name: string;
-  last_name: string;
-}
+//interface ListeningResponse {
+//  message: string;
+//  user_id: string;
+//  track_id: number;
+//  timestamp: string;
+//}
 
-interface LoginResponse {
-  key: string;
-}
+type Page = "input" | "stats";
 
-interface ApiError {
-  message?: string;
-  detail?: string;
-  [key: string]: any;
-}
-
-type ViewType = "login" | "register" | "dashboard";
-
-const App: React.FC = () => {
-  const [currentView, setCurrentView] = useState<ViewType>("login");
-  const [user, setUser] = useState<User | null>(null);
+export default function App() {
+  const [currentPage, setCurrentPage] = useState<Page>("input");
+  const [userId, setUserId] = useState<string>("");
+  const [userStats, setUserStats] = useState<UserStats | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>("");
+  const [success, setSuccess] = useState<string>("");
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
-  // Check if user is already logged in on app start
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      fetchUserData(token);
-    }
-  }, []);
-
-  const fetchUserData = async (token: string): Promise<void> => {
-    try {
-      const response = await fetch("http://localhost:8000/api/auth/user/", {
-        method: "GET",
-        headers: {
-          Authorization: `Token ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (response.ok) {
-        const userData: User = await response.json();
-        setUser(userData);
-        setCurrentView("dashboard");
-      } else {
-        // Token is invalid, remove it
-        localStorage.removeItem("token");
-      }
-    } catch (error) {
-      console.error("Error fetching user data:", error);
-      localStorage.removeItem("token");
-    }
-  };
-
-  const handleLogin = async (
-    username: string,
-    password: string
-  ): Promise<void> => {
-    setLoading(true);
-    try {
-      const loginData: LoginRequest = { username, password };
-
-      const response = await fetch("http://localhost:8000/api/auth/login/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(loginData),
-      });
-
-      if (response.ok) {
-        const data: LoginResponse = await response.json();
-        localStorage.setItem("token", data.key);
-        await fetchUserData(data.key);
-      } else {
-        const errorData: ApiError = await response.json();
-        alert(
-          errorData.detail || errorData.message || "Error al iniciar sesión"
-        );
-      }
-    } catch (error) {
-      alert("Error de conexión");
-      console.error("Login error:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRegister = async (
-    username: string,
-    email: string,
-    password: string,
-    confirmPassword: string,
-    firstName: string,
-    lastName: string
-  ): Promise<void> => {
-    if (password !== confirmPassword) {
-      alert("Las contraseñas no coinciden");
+  const fetchUserStats = async (): Promise<void> => {
+    if (!userId.trim()) {
+      setError("Por favor ingresa un ID de usuario");
       return;
     }
 
     setLoading(true);
+    setError("");
+
     try {
-      const registerData: RegisterRequest = {
-        username,
-        email,
-        password1: password,
-        password2: confirmPassword,
-        first_name: firstName,
-        last_name: lastName,
-      };
+      const response = await fetch(`${API_BASE_URL}/user/${userId}/stats`);
 
-      const response = await fetch(
-        "http://localhost:8000/api/auth/registration/",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(registerData),
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error("Usuario no encontrado");
         }
-      );
-
-      if (response.ok) {
-        const data: LoginResponse = await response.json();
-        localStorage.setItem("token", data.key);
-        await fetchUserData(data.key);
-      } else {
-        const errorData: ApiError = await response.json();
-        let errorMessage = "Error al registrarse";
-
-        // Handle Django REST framework validation errors
-        if (typeof errorData === "object") {
-          const errors: string[] = [];
-          Object.keys(errorData).forEach((key) => {
-            if (Array.isArray(errorData[key])) {
-              errors.push(...errorData[key]);
-            } else if (typeof errorData[key] === "string") {
-              errors.push(errorData[key]);
-            }
-          });
-          if (errors.length > 0) {
-            errorMessage = errors.join("\n");
-          }
-        }
-
-        alert(errorMessage);
+        throw new Error("Error al obtener estadísticas");
       }
-    } catch (error) {
-      alert("Error de conexión");
-      console.error("Registration error:", error);
+      console.log(response);
+
+      const data: UserStats = await response.json();
+      setUserStats(data);
+      setCurrentPage("stats");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error desconocido");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleLogout = (): void => {
-    localStorage.removeItem("token");
-    setUser(null);
-    setCurrentView("login");
+  const createListeningRecord = async (trackId: number): Promise<void> => {
+    setLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/listening`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user_id: userId,
+          track_id: trackId,
+        }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error("Usuario o canción no encontrada");
+        }
+        throw new Error("Error al crear registro de escucha");
+      }
+
+      await response.json();
+      setSuccess("¡Registro de escucha creado exitosamente!");
+
+      // Recargar estadísticas después de 1 segundo
+      setTimeout(() => {
+        fetchUserStats();
+        setSuccess("");
+      }, 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error desconocido");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const LoginScreen: React.FC = () => {
-    const [username, setUsername] = useState<string>("");
-    const [password, setPassword] = useState<string>("");
+  const createRandomListening = async (): Promise<void> => {
+    setLoading(true);
+    setError("");
+    setSuccess("");
 
-    const handleSubmit = (): void => {
-      if (username && password) {
-        handleLogin(username, password);
+    try {
+      const response = await fetch(`${API_BASE_URL}/listening_random`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user_id: userId,
+        }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error("Usuario no encontrado");
+        }
+        throw new Error("Error al crear registro de escucha aleatoria");
       }
-    };
 
-    const handleKeyPress = (e: React.KeyboardEvent): void => {
-      if (e.key === "Enter") {
-        handleSubmit();
-      }
-    };
+      await response.json();
 
+      setSuccess("¡Canción aleatoria registrada exitosamente!");
+
+      // Recargar estadísticas después de 1 segundo
+      setTimeout(() => {
+        fetchUserStats();
+        setSuccess("");
+      }, 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error desconocido");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const formatDate = (dateString: string): string => {
+    const date = new Date(dateString);
+    return date.toLocaleString("es-ES", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const goBack = (): void => {
+    setCurrentPage("input");
+    setUserId("");
+    setUserStats(null);
+    setError("");
+    setSuccess("");
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === "Enter") {
+      fetchUserStats();
+    }
+  };
+
+  if (currentPage === "input") {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-xl p-8 w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="bg-blue-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-8 h-8 text-blue-600" />
+      <div className="min-h-screen bg-gradient-to-br from-purple-600 via-pink-500 to-red-500 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+          <div className="flex justify-center mb-6">
+            <div className="bg-gradient-to-br from-purple-500 to-pink-500 p-4 rounded-full">
+              <Music className="w-12 h-12 text-white" />
             </div>
-            <h2 className="text-2xl font-bold text-gray-800">Iniciar Sesión</h2>
-            <p className="text-gray-600 mt-2">Accede a tu cuenta</p>
           </div>
 
-          <div>
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Usuario
+          <h1 className="text-3xl font-bold text-center text-gray-800 mb-2">
+            Music Stats
+          </h1>
+          <p className="text-center text-gray-600 mb-8">
+            Consulta tus estadísticas musicales
+          </p>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                ID de Usuario
               </label>
-              <div className="relative">
-                <User className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setUsername(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="tu_usuario"
-                  required
-                />
-              </div>
+              <input
+                type="text"
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+                onKeyPress={handleKeyPress}
+                placeholder="Ingresa tu ID"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-purple-500 transition"
+              />
             </div>
 
-            <div className="mb-6">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setPassword(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="••••••••"
-                  required
-                />
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                {error}
               </div>
-            </div>
+            )}
 
             <button
-              type="button"
-              onClick={handleSubmit}
+              onClick={fetchUserStats}
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition duration-200 disabled:opacity-50"
+              className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white py-3 rounded-lg font-semibold hover:from-purple-600 hover:to-pink-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Iniciando sesión..." : "Iniciar Sesión"}
+              {loading ? "Cargando..." : "Ver Estadísticas"}
             </button>
-          </div>
-
-          <div className="mt-6 text-center">
-            <p className="text-gray-600">
-              ¿No tienes cuenta?{" "}
-              <button
-                onClick={() => setCurrentView("register")}
-                className="text-blue-600 hover:text-blue-800 font-medium"
-              >
-                Regístrate
-              </button>
-            </p>
           </div>
         </div>
       </div>
     );
-  };
-
-  const RegisterScreen: React.FC = () => {
-    const [username, setUsername] = useState<string>("");
-    const [email, setEmail] = useState<string>("");
-    const [password, setPassword] = useState<string>("");
-    const [confirmPassword, setConfirmPassword] = useState<string>("");
-    const [firstName, setFirstName] = useState<string>("");
-    const [lastName, setLastName] = useState<string>("");
-
-    const handleSubmit = (): void => {
-      if (
-        username &&
-        email &&
-        password &&
-        confirmPassword &&
-        firstName &&
-        lastName
-      ) {
-        handleRegister(
-          username,
-          email,
-          password,
-          confirmPassword,
-          firstName,
-          lastName
-        );
-      }
-    };
-
-    const handleKeyPress = (e: React.KeyboardEvent): void => {
-      if (e.key === "Enter") {
-        handleSubmit();
-      }
-    };
-
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-green-500 to-blue-600 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-xl p-8 w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="bg-green-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-              <User className="w-8 h-8 text-green-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-800">Crear Cuenta</h2>
-            <p className="text-gray-600 mt-2">Únete a nuestra plataforma</p>
-          </div>
-
-          <div>
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Nombre
-              </label>
-              <input
-                type="text"
-                value={firstName}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                  setFirstName(e.target.value)
-                }
-                onKeyPress={handleKeyPress}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                placeholder="Tu nombre"
-                required
-              />
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Apellido
-              </label>
-              <input
-                type="text"
-                value={lastName}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                  setLastName(e.target.value)
-                }
-                onKeyPress={handleKeyPress}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                placeholder="Tu apellido"
-                required
-              />
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Nombre de usuario
-              </label>
-              <div className="relative">
-                <User className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setUsername(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  placeholder="tu_usuario"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setEmail(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  placeholder="tu@email.com"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setPassword(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="mb-6">
-              <label className="block text-gray-700 text-sm font-medium mb-2">
-                Confirmar contraseña
-              </label>
-              <div className="relative">
-                <Lock className="w-5 h-5 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    setConfirmPassword(e.target.value)
-                  }
-                  onKeyPress={handleKeyPress}
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={loading}
-              className="w-full bg-green-600 text-white py-2 px-4 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition duration-200 disabled:opacity-50"
-            >
-              {loading ? "Registrando..." : "Crear Cuenta"}
-            </button>
-          </div>
-
-          <div className="mt-6 text-center">
-            <p className="text-gray-600">
-              ¿Ya tienes cuenta?{" "}
-              <button
-                onClick={() => setCurrentView("login")}
-                className="text-green-600 hover:text-green-800 font-medium"
-              >
-                Inicia sesión
-              </button>
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const Dashboard: React.FC = () => {
-    const fullName =
-      user?.first_name && user?.last_name
-        ? `${user.first_name} ${user.last_name}`
-        : user?.username;
-
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <nav className="bg-white shadow-sm border-b">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex items-center">
-                <div className="bg-indigo-100 rounded-full w-10 h-10 flex items-center justify-center">
-                  <User className="w-6 h-6 text-indigo-600" />
-                </div>
-                <h1 className="ml-3 text-xl font-semibold text-gray-900">
-                  Dashboard
-                </h1>
-              </div>
-              <div className="flex items-center space-x-4">
-                <span className="text-gray-700">Bienvenido, {fullName}</span>
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center space-x-2 text-gray-600 hover:text-gray-800 transition duration-200"
-                >
-                  <LogOut className="w-5 h-5" />
-                  <span>Salir</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </nav>
-
-        <main className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
-          <div className="bg-white rounded-lg shadow p-8">
-            <div className="text-center">
-              <div className="bg-indigo-100 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-6">
-                <User className="w-10 h-10 text-indigo-600" />
-              </div>
-              <h2 className="text-3xl font-bold text-gray-900 mb-4">
-                ¡Hola, {user?.first_name || user?.username}!
-              </h2>
-              <p className="text-lg text-gray-600 mb-8">
-                Bienvenido a tu dashboard personal
-              </p>
-
-              <div className="bg-gray-50 rounded-lg p-6 max-w-md mx-auto">
-                <h3 className="text-lg font-medium text-gray-900 mb-4">
-                  Información de tu cuenta
-                </h3>
-                <div className="space-y-3 text-left">
-                  {user?.first_name && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Nombre:</span>
-                      <span className="font-medium text-gray-900">
-                        {user.first_name}
-                      </span>
-                    </div>
-                  )}
-                  {user?.last_name && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Apellido:</span>
-                      <span className="font-medium text-gray-900">
-                        {user.last_name}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Usuario:</span>
-                    <span className="font-medium text-gray-900">
-                      {user?.username}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Email:</span>
-                    <span className="font-medium text-gray-900">
-                      {user?.email}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  };
-
-  // Render current view
-  switch (currentView) {
-    case "register":
-      return <RegisterScreen />;
-    case "dashboard":
-      return <Dashboard />;
-    default:
-      return <LoginScreen />;
   }
-};
 
-export default App;
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-600 via-pink-500 to-red-500 p-4">
+      <div className="max-w-5xl mx-auto">
+        <button
+          onClick={goBack}
+          className="mb-4 flex items-center gap-2 bg-white text-purple-600 px-4 py-2 rounded-lg font-semibold hover:bg-gray-100 transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Volver
+        </button>
+
+        <div className="bg-white rounded-2xl shadow-2xl p-8">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="bg-gradient-to-br from-purple-500 to-pink-500 p-3 rounded-full">
+              <Music className="w-8 h-8 text-white" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold text-gray-800">
+                Estadísticas de {userStats?.user_id}
+              </h1>
+              <p className="text-gray-600">Tu actividad musical</p>
+            </div>
+          </div>
+
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4">
+              {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-4">
+              {success}
+            </div>
+          )}
+
+          <div className="grid md:grid-cols-2 gap-6 mb-8">
+            <div className="bg-gradient-to-br from-purple-100 to-pink-100 p-6 rounded-xl">
+              <div className="flex items-center gap-3 mb-2">
+                <ListMusic className="w-6 h-6 text-purple-600" />
+                <h3 className="text-lg font-semibold text-gray-800">
+                  Total de Canciones
+                </h3>
+              </div>
+              <p className="text-4xl font-bold text-purple-600">
+                {userStats?.total_canciones_escuchadas}
+              </p>
+            </div>
+
+            <div className="bg-gradient-to-br from-pink-100 to-red-100 p-6 rounded-xl">
+              <div className="flex items-center gap-3 mb-2">
+                <Calendar className="w-6 h-6 text-pink-600" />
+                <h3 className="text-lg font-semibold text-gray-800">
+                  Día Más Activo
+                </h3>
+              </div>
+              <p className="text-2xl font-bold text-pink-600">
+                {userStats?.dia_mas_escuchado || "N/A"}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                <Music className="w-6 h-6" />
+                Últimas 5 Canciones
+              </h2>
+
+              <button
+                onClick={createRandomListening}
+                disabled={loading}
+                className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-2 rounded-lg font-semibold hover:from-orange-600 hover:to-red-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Shuffle className="w-5 h-5" />
+                Escuchar Aleatoria
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {userStats?.ultimas_5_canciones?.map((cancion, index) => (
+                <div
+                  key={index}
+                  className="bg-gray-50 border border-gray-200 rounded-lg p-4 hover:bg-gray-100 transition"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <h3 className="font-semibold text-gray-800 text-lg">
+                        {cancion.song}
+                      </h3>
+                      <p className="text-gray-600">{cancion.artist}</p>
+                      <p className="text-sm text-gray-500">
+                        {cancion.album_name}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        {formatDate(cancion.timestamp)}
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => createListeningRecord(cancion.id)}
+                      disabled={loading}
+                      className="ml-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white p-3 rounded-full hover:from-purple-600 hover:to-pink-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Registrar escucha"
+                    >
+                      <Play className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {(!userStats?.ultimas_5_canciones ||
+              userStats.ultimas_5_canciones.length === 0) && (
+              <p className="text-center text-gray-500 py-8">
+                No hay canciones registradas aún
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
