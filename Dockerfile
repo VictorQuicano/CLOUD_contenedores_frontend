@@ -1,28 +1,16 @@
-# Etapa 1: Compilar la app con Node
-FROM node:24-alpine AS build
+FROM node:24-alpine
 
-# Definir directorio de trabajo
 WORKDIR /app
-
-# Copiar package.json e instalar dependencias
 COPY package*.json ./
-RUN npm install
-
-# Copiar el resto del código y compilar
+RUN npm ci
 COPY . .
+
+ARG VITE_API_BASE_URL
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
-# Etapa 2: Servir la app con Nginx
-FROM nginx:stable-alpine
+# Instalar un servercito ligero para servir estáticos
+RUN npm install -g serve
 
-# Copiar el build de React a la carpeta de Nginx
-COPY --from=build /app/dist /usr/share/nginx/html
-
-# Copiar configuración personalizada de Nginx (opcional)
-# COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-# Exponer el puerto 80
-EXPOSE 80
-
-# Comando para ejecutar Nginx
-CMD ["nginx", "-g", "daemon off;"]
+EXPOSE 3000
+CMD ["serve", "-s", "dist", "-l", "3000"]
